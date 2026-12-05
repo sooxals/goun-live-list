@@ -67,16 +67,21 @@ jobs:
               if (new URL(page.url()).origin !== trustedOrigin) throw new Error();
 
               await page.getByRole('button', { name: '전체 노래 리스트 둘러보기', exact: true }).click();
-              stage = '관리자 로그인';
-              await page.getByRole('button', { name: '관리자 설정', exact: true }).click();
-              if (new URL(page.url()).origin !== trustedOrigin) throw new Error();
-              await page.getByPlaceholder('비밀번호', { exact: true }).fill(password);
-              const login = page.getByRole('heading', { name: /관리자 로그인$/ }).locator('..');
-              await login.getByRole('button', { name: '확인', exact: true }).click();
-
               const search = page.getByPlaceholder('찾고 싶은 노래나 가수를 입력하세요', { exact: true });
               const add = page.getByRole('button', { name: '곡 추가', exact: true });
-              await add.waitFor();
+              const adminSettings = page.getByRole('button', { name: '관리자 설정', exact: true });
+
+              async function login() {
+                await adminSettings.click();
+                if (new URL(page.url()).origin !== trustedOrigin) throw new Error();
+                await page.getByPlaceholder('비밀번호', { exact: true }).fill(password);
+                const modal = page.getByRole('heading', { name: /관리자 로그인$/ }).locator('..');
+                await modal.getByRole('button', { name: '확인', exact: true }).click();
+                await add.waitFor({ state: 'visible' });
+              }
+
+              stage = '관리자 로그인';
+              await login();
 
               const exactTitle = page.getByText(title, { exact: true });
               const card = page.locator('div.group')
@@ -96,6 +101,15 @@ jobs:
 
               stage = '테스트 곡 식별';
               await exactTitle.waitFor({ state: 'visible' });
+              stage = '관리자 모드 종료';
+              await page.getByRole('button', { name: '관리자 모드 종료', exact: true }).click();
+              await adminSettings.waitFor({ state: 'visible' });
+              await add.waitFor({ state: 'hidden' });
+
+              stage = '관리자 재로그인';
+              await login();
+              await search.fill(title);
+              await exactTitle.waitFor({ state: 'visible' });
               if (await exactTitle.count() !== 1 || await card.count() !== 1) throw new Error();
               const remove = card.getByRole('button', { name: '🗑️', exact: true });
               if (await remove.count() !== 1) throw new Error();
@@ -109,7 +123,7 @@ jobs:
               await page.locator('div.group').filter({ has: page.getByRole('heading', { level: 3 }) }).first().waitFor({ state: 'visible' });
               await search.fill(title);
               if (await exactTitle.count() !== 0) throw new Error();
-              console.log('테스트 곡 한 건을 추가하고 삭제했습니다.');
+              console.log('테스트 곡 한 건을 추가하고 관리자 모드를 종료한 뒤 재로그인하여 삭제했습니다.');
             } catch {
               throw new Error(stage + ' 단계에 실패했습니다. 테스트 곡 식별자로 잔여 데이터를 확인하세요.');
             } finally {
